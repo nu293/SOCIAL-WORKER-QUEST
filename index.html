@@ -1,0 +1,478 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="社会福祉士国家試験対策の5択クイズゲーム">
+<title>SOCIAL WORKER QUEST</title>
+<style>
+:root {
+  --bg:#101827; --panel:#1d2a40; --gold:#f5c451;
+  --white:#fff; --muted:#aab8ce; --green:#38d996; --red:#ff647c;
+}
+* { box-sizing:border-box; }
+body {
+  margin:0; min-height:100vh; background:var(--bg); color:var(--white);
+  font-family:system-ui,"Yu Gothic UI","Meiryo",sans-serif;
+  display:flex; justify-content:center; align-items:center; padding:20px;
+}
+#app {
+  width:min(960px,100%); min-height:620px; background:var(--panel);
+  border-radius:20px; padding:clamp(20px,4vw,42px);
+  box-shadow:0 18px 50px #0005;
+}
+h1 { color:var(--gold); font-size:clamp(1.7rem,4vw,2.5rem); text-align:center; }
+h2,p { text-align:center; }
+p { line-height:1.7; }
+.muted { color:var(--muted); }
+.gold { color:var(--gold); }
+.green { color:var(--green); }
+.actions { display:grid; gap:12px; max-width:620px; margin:28px auto; }
+button {
+  border:0; border-radius:10px; padding:14px 16px; font-size:1rem;
+  font-weight:700; cursor:pointer; background:var(--gold); color:var(--bg);
+}
+button:disabled { opacity:.55; cursor:not-allowed; }
+button.secondary { background:#dce6f5; }
+button.choice {
+  text-align:left; background:#e3eaf5; width:100%;
+  margin:6px 0; line-height:1.5;
+}
+button.choice.correct { background:#b7f4d8; outline:3px solid var(--green); }
+button.choice.incorrect { background:#ffd1d9; outline:3px solid var(--red); }
+.stats {
+  display:flex; justify-content:center; gap:18px; flex-wrap:wrap;
+  color:var(--green); font-weight:700; margin:12px 0;
+}
+.timer { text-align:center; color:var(--gold); font-size:1.2rem; font-weight:800; margin:14px; }
+.question { font-size:1.2rem; font-weight:700; text-align:center; line-height:1.8; margin:22px 0; }
+.subject { text-align:center; color:var(--gold); font-weight:700; }
+.feedback { text-align:center; font-weight:800; margin:14px; }
+.explanation { background:#142035; border-radius:12px; padding:15px; line-height:1.7; margin:14px 0; color:var(--muted); }
+.progress { height:8px; background:#34445e; border-radius:99px; overflow:hidden; margin:15px 0; }
+.progress span { display:block; height:100%; background:var(--gold); }
+footer { text-align:center; color:var(--muted); font-size:.8rem; margin-top:26px; }
+@media(max-width:560px) {
+  body { padding:8px; }
+  #app { padding:18px; min-height:90vh; }
+  .stats { gap:9px; font-size:.9rem; }
+}
+</style>
+</head>
+<body>
+<main id="app" aria-live="polite"></main>
+
+<script>
+"use strict";
+
+const QUESTIONS = [
+{
+subject:"医学概論",
+q:"慢性疾患のある人への支援について、最も適切なものはどれか。",
+choices:[
+"医学的治療だけを優先し、生活上の希望は扱わない",
+"本人の病状、生活機能、社会的環境を総合的に捉える",
+"家族が希望すれば本人への説明を省略する",
+"退院後の生活課題は医療機関の支援対象外である",
+"疾患名が同じであれば支援内容も同一にする"
+],
+a:1,
+why:"医学的な状態だけでなく、本人の価値観、生活機能、家族・地域環境などを含めた全人的な理解が重要です。"
+},
+{
+subject:"心理学と心理的支援",
+q:"喪失体験をした人への初期対応として、最も適切なものはどれか。",
+choices:[
+"悲嘆の段階を一律に当てはめる",
+"早期に気持ちを切り替えるよう説得する",
+"本人の語りや感情表出を尊重し、必要な支援を一緒に検討する",
+"悲しみを表出しない人には支援は不要と判断する",
+"専門職の価値観に基づき望ましい対処法を指示する"
+],
+a:2,
+why:"悲嘆の現れ方や経過は個人差があります。本人のペースを尊重し、傾聴と必要な支援につなぐことが基本です。"
+},
+{
+subject:"社会学と社会システム",
+q:"社会的排除の説明として、最も適切なものはどれか。",
+choices:[
+"所得の多寡だけで決まる状態",
+"社会参加や制度利用など複数の領域から排除される過程",
+"本人の選好による孤独のみを指す概念",
+"雇用分野に限定される現象",
+"一時的な経済困窮と同義である"
+],
+a:1,
+why:"社会的排除は、貧困だけでなく、雇用、教育、住居、社会参加、制度利用など複数の領域で不利が重なる過程として捉えられます。"
+},
+{
+subject:"社会福祉の原理と政策",
+q:"社会福祉における普遍主義の考え方として、最も適切なものはどれか。",
+choices:[
+"資力調査で対象者を限定する",
+"特定の属性を持つ人だけを対象とする",
+"必要性の有無にかかわらず全員に同額給付することだけを意味する",
+"属性や所得による限定をできるだけ設けず、広く保障を提供する",
+"民間寄付による支援を中心にする"
+],
+a:3,
+why:"普遍主義は、特定の低所得層などに対象を限定せず、広く人々を対象とする制度設計の考え方です。"
+},
+{
+subject:"社会保障",
+q:"社会保険方式の特徴として、最も適切なものはどれか。",
+choices:[
+"財源はすべて寄付で賄われる",
+"保険料の拠出と給付が制度上結び付けられている",
+"利用時に必ず全額自己負担となる",
+"租税を財源とする公的扶助と同一である",
+"加入者のリスクは一切共同化されない"
+],
+a:1,
+why:"社会保険は、保険料を主な財源の一つとし、リスクを社会的に分散する仕組みです。"
+},
+{
+subject:"権利擁護を支える法制度",
+q:"成年後見制度の法定後見に関する説明として、最も適切なものはどれか。",
+choices:[
+"本人の判断能力にかかわらず家庭裁判所は関与しない",
+"後見・保佐・補助の類型がある",
+"後見人は本人の身元保証人になることが法律上当然に義務付けられる",
+"本人の居住用不動産は後見人が自由に処分できる",
+"成年後見制度を利用すると選挙権を失う"
+],
+a:1,
+why:"法定後見には後見・保佐・補助の類型があります。居住用不動産の処分には家庭裁判所の許可が必要となる場合があります。"
+},
+{
+subject:"地域福祉と包括的支援体制",
+q:"地域共生社会の実現に向けた包括的な支援体制の考え方として、最も適切なものはどれか。",
+choices:[
+"分野ごとの縦割りを維持し、複合課題は対象外とする",
+"専門機関だけで地域課題を解決する",
+"住民や多様な主体が参加し、相談支援・参加支援・地域づくりを進める",
+"支援を行政窓口だけに集約する",
+"本人の課題を単一の制度に当てはめる"
+],
+a:2,
+why:"包括的な支援体制では、属性や世代を問わない相談支援、参加支援、地域づくりを一体的に進めます。"
+},
+{
+subject:"高齢者福祉",
+q:"介護保険制度の地域包括支援センターについて、最も適切なものはどれか。",
+choices:[
+"要介護認定の審査判定のみを行う",
+"高齢者の権利擁護や総合相談などを担う",
+"介護サービス事業者の指定・監査のみを行う",
+"医療機関の入院調整だけを行う",
+"要介護者だけを対象とし、要支援者は対象外である"
+],
+a:1,
+why:"地域包括支援センターは、総合相談、権利擁護、介護予防ケアマネジメントなどを担います。"
+},
+{
+subject:"障害者福祉",
+q:"障害者差別解消法における合理的配慮について、最も適切なものはどれか。",
+choices:[
+"障害のある人全員に同一の配慮を提供する",
+"事業者には一切の対応義務がない",
+"個々の状況に応じ、過重な負担でない範囲で必要かつ合理的な変更・調整を行う",
+"本人から申出があっても対話する必要はない",
+"合理的配慮は建物の改修に限られる"
+],
+a:2,
+why:"合理的配慮は、個別の状況に応じて、過重な負担でない範囲で必要な調整を行うものです。"
+},
+{
+subject:"児童・家庭福祉",
+q:"児童虐待が疑われる事案を発見した者の対応として、最も適切なものはどれか。",
+choices:[
+"確証が得られるまで通告しない",
+"保護者の同意がなければ通告できない",
+"守秘義務を理由に通告を控える",
+"児童相談所等への通告を行う。確証は必要ない",
+"まず関係者だけで事実を確定し、外部機関には知らせない"
+],
+a:3,
+why:"児童虐待を受けたと思われる児童を発見した者には通告義務があります。虐待の確証を得る必要はありません。"
+},
+{
+subject:"貧困に対する支援",
+q:"生活困窮者自立支援制度の自立相談支援事業について、最も適切なものはどれか。",
+choices:[
+"生活保護受給者のみを対象とする",
+"相談を受け、本人と支援計画を作成し関係機関と連携する",
+"現金給付だけを行う",
+"就労意思がない人は相談対象外である",
+"相談内容にかかわらず就労支援だけを実施する"
+],
+a:1,
+why:"自立相談支援事業では、相談を受け、課題を整理し、本人と支援計画を作成して関係機関と連携します。"
+},
+{
+subject:"保健医療と福祉",
+q:"退院支援における医療ソーシャルワーカーの役割として、最も適切なものはどれか。",
+choices:[
+"退院日を単独で決定する",
+"医学的診断を確定する",
+"患者・家族の意向や生活課題を把握し、院内外の関係者と調整する",
+"介護保険サービスの利用を一律に決定する",
+"医療費の支払いが困難な患者の相談は扱わない"
+],
+a:2,
+why:"医療ソーシャルワーカーは、患者・家族の心理社会的課題、経済問題、退院後の生活などについて相談援助と連携調整を行います。"
+},
+{
+subject:"刑事司法と福祉",
+q:"地域生活定着支援センターの役割として、最も適切なものはどれか。",
+choices:[
+"刑事裁判で有罪・無罪を判断する",
+"矯正施設退所者等の福祉サービス利用や地域生活への移行を支援する",
+"保護観察の期間を決定する",
+"刑事施設の運営を監督する",
+"すべての対象者に住居を直接提供する"
+],
+a:1,
+why:"地域生活定着支援センターは、福祉的支援を必要とする人の地域生活への移行・定着を支援します。"
+},
+{
+subject:"ソーシャルワークの基盤と専門職",
+q:"ソーシャルワークにおける自己決定の尊重について、最も適切なものはどれか。",
+choices:[
+"専門職が最善と考える選択を本人に代わって決定する",
+"本人の意思にかかわらず家族の意向を優先する",
+"必要な情報提供と意思形成への支援を行い、本人の選択を尊重する",
+"リスクが少しでもあれば本人の選択を認めない",
+"意思表示が難しい場合は支援を終了する"
+],
+a:2,
+why:"自己決定の尊重では、情報提供や意思形成・意思表明への支援を行い、本人の意思と選好を中心に据えます。"
+},
+{
+subject:"ソーシャルワークの基盤と専門職（専門）",
+q:"多職種連携における社会福祉士の実践として、最も適切なものはどれか。",
+choices:[
+"他職種の専門性を否定し、支援方針を単独で決める",
+"本人の生活全体を踏まえ、各職種の役割と情報共有の範囲を調整する",
+"情報共有は本人への説明なしに無制限に行う",
+"支援目標は専門職側だけで設定する",
+"意見の相違があれば連携を中止する"
+],
+a:1,
+why:"本人中心の目標を共有し、各職種の専門性を尊重しながら役割分担・情報共有・合意形成を進めます。"
+},
+{
+subject:"ソーシャルワークの理論と方法",
+q:"エンパワメントアプローチの説明として、最も適切なものはどれか。",
+choices:[
+"専門職が不足能力を補い、本人の判断を代行する",
+"本人や集団が持つ強み・資源・力を引き出し、主体的な変化を支える",
+"問題の原因を本人の性格に限定する",
+"環境への働きかけを避ける",
+"支援者が目標を一方的に設定する"
+],
+a:1,
+why:"本人や集団の強み、能力、資源に着目し、自己決定や環境への働きかけを通じて力を高める実践です。"
+},
+{
+subject:"ソーシャルワークの理論と方法（専門）",
+q:"事例検討において、支援者の価値観による判断を避けるために重要なことはどれか。",
+choices:[
+"最初の印象を事実として扱う",
+"本人の発言より支援者の経験を優先する",
+"事実・解釈・仮説を区別し、本人の視点や環境要因を検討する",
+"支援方針を先に決め、情報を当てはめる",
+"関係機関の意見は検討しない"
+],
+a:2,
+why:"事実と解釈を区別し、複数の視点から仮説を検討することで、偏りを減らします。"
+},
+{
+subject:"社会福祉調査の基礎",
+q:"標本調査における無作為抽出の主な目的として、最も適切なものはどれか。",
+choices:[
+"回答率を必ず100％にする",
+"母集団の各要素が選ばれる機会を確保し、選択バイアスを抑える",
+"調査費用を必ずゼロにする",
+"測定誤差を完全になくす",
+"標本数を必ず母集団と同じにする"
+],
+a:1,
+why:"無作為抽出は、抽出過程における恣意性を抑え、母集団を代表する標本を得るための基本的な方法です。"
+},
+{
+subject:"福祉サービスの組織と経営",
+q:"福祉サービスにおける苦情解決の仕組みについて、最も適切なものはどれか。",
+choices:[
+"苦情は組織の評判を守るため記録しない",
+"苦情申出人に不利益な取扱いをしてよい",
+"苦情を受け止め、事実確認・改善・再発防止に活用する",
+"第三者の関与は一切認められない",
+"苦情はすべて職員個人の責任として処理する"
+],
+a:2,
+why:"苦情はサービスの質を改善する重要な情報です。適切な受付・対応・記録・検証を行います。"
+}
+];
+
+const app = document.getElementById("app");
+let deck=[], index=0, score=0, xp=0, combo=0;
+let bestCombo=0, correct=0, wrong=[], wrongThis=[];
+let seconds=30, timer=null, answered=false;
+
+function shuffle(items) {
+  const a=[...items];
+  for(let i=a.length-1;i>0;i--) {
+    const j=Math.floor(Math.random()*(i+1));
+    [a[i],a[j]]=[a[j],a[i]];
+  }
+  return a;
+}
+
+function home() {
+  clearInterval(timer);
+  app.innerHTML=`
+    <h1>⚖ SOCIAL WORKER QUEST ⚖</h1>
+    <h2>社会福祉士国家試験・学習RPG</h2>
+    <p class="muted">19科目を横断して、知識と実践的判断力を鍛えよう</p>
+    <p class="green">QUEST MODE</p>
+    <p>五肢択一・30秒制限・解説付き</p>
+    <p class="muted">正解・スピード・連続正解で経験値を獲得。間違えた問題は復習できます。</p>
+    <div class="actions">
+      <button id="all">▶ 全科目クエストを開始</button>
+      <button class="secondary" id="subjects">📖 科目を選んで学習</button>
+      <button class="secondary" id="review" ${wrong.length?"":"disabled"}>間違えた問題を復習（${wrong.length}問）</button>
+    </div>
+    <footer>※収録問題は学習用のオリジナル例題です。公式過去問ではありません。</footer>`;
+  document.getElementById("all").onclick=()=>start();
+  document.getElementById("subjects").onclick=subjects;
+  document.getElementById("review").onclick=()=>start(null,true);
+}
+
+function subjects() {
+  const names=[...new Set(QUESTIONS.map(q=>q.subject))];
+  app.innerHTML=`
+    <h1>科目別クエスト</h1>
+    <p class="muted">学習したい科目を選択してください。</p>
+    <div class="actions" id="subjectList"></div>
+    <div class="actions"><button class="secondary" id="back">← タイトルへ戻る</button></div>`;
+  const list=document.getElementById("subjectList");
+  names.forEach(name=>{
+    const b=document.createElement("button");
+    b.className="secondary";
+    b.textContent=name+"（"+QUESTIONS.filter(q=>q.subject===name).length+"問）";
+    b.onclick=()=>start(name);
+    list.appendChild(b);
+  });
+  document.getElementById("back").onclick=home;
+}
+
+function start(subject=null,reviewMode=false) {
+  clearInterval(timer);
+  const pool=reviewMode?wrong:QUESTIONS.filter(q=>!subject||q.subject===subject);
+  if(!pool.length) { alert("復習する問題はありません。"); home(); return; }
+  deck=shuffle(pool);
+  index=0; score=0; xp=0; combo=0; bestCombo=0;
+  correct=0; wrongThis=[];
+  showQuestion();
+}
+
+function showQuestion() {
+  clearInterval(timer);
+  if(index>=deck.length) { result(); return; }
+  answered=false; seconds=30;
+  const q=deck[index];
+  app.innerHTML=`
+    <h1>SOCIAL WORKER QUEST</h1>
+    <div class="stats">
+      <span>QUESTION ${index+1}/${deck.length}</span>
+      <span>SCORE ${score}</span>
+      <span>XP ${xp}</span>
+      <span>COMBO ${combo}</span>
+    </div>
+    <div class="progress"><span style="width:${index/deck.length*100}%"></span></div>
+    <div class="subject">${q.subject}</div>
+    <div class="timer" id="timer">⏳ 残り 30 秒</div>
+    <div class="question">${q.q}</div>
+    <div id="choices"></div>
+    <div id="feedback" class="feedback"></div>
+    <div id="explanation"></div>
+    <div id="next"></div>`;
+  const choices=document.getElementById("choices");
+  q.choices.forEach((choice,i)=>{
+    const b=document.createElement("button");
+    b.className="choice";
+    b.textContent=`${i+1}. ${choice}`;
+    b.onclick=()=>answer(i);
+    choices.appendChild(b);
+  });
+  timer=setInterval(()=>{
+    seconds--;
+    document.getElementById("timer").textContent=`⏳ 残り ${seconds} 秒`;
+    if(seconds<=0) answer(-1);
+  },1000);
+}
+
+function answer(selected) {
+  if(answered) return;
+  answered=true;
+  clearInterval(timer);
+  const q=deck[index], right=q.a;
+  const buttons=[...document.querySelectorAll(".choice")];
+  buttons.forEach((b,i)=>{
+    b.disabled=true;
+    if(i===right) b.classList.add("correct");
+    else if(i===selected) b.classList.add("incorrect");
+  });
+  if(selected===right) {
+    combo++;
+    bestCombo=Math.max(bestCombo,combo);
+    const points=100+seconds*4+Math.min(combo-1,5)*20;
+    score+=points; xp+=points; correct++;
+    document.getElementById("feedback").innerHTML=`<span class="green">✨ 正解！ +${points} XP</span>`;
+  } else {
+    combo=0;
+    wrongThis.push(q);
+    if(!wrong.includes(q)) wrong.push(q);
+    document.getElementById("feedback").innerHTML='<span style="color:var(--red)">不正解。解説を確認して次へ進もう。</span>';
+  }
+  document.getElementById("explanation").innerHTML=`
+    <div class="explanation">
+      <strong class="gold">正解：${right+1}. ${q.choices[right]}</strong>
+      <br><br>解説：${q.why}
+    </div>`;
+  const next=document.createElement("button");
+  next.textContent="次の問題へ ▶";
+  next.onclick=()=>{ index++; showQuestion(); };
+  document.getElementById("next").appendChild(next);
+}
+
+function result() {
+  clearInterval(timer);
+  const rate=correct/deck.length*100;
+  const [rank,title]=rate>=90?["S","福祉の賢者"]:
+    rate>=75?["A","熟練ソーシャルワーカー"]:
+    rate>=60?["B","成長する支援者"]:["C","学びの冒険者"];
+  app.innerHTML=`
+    <h1>🏆 QUEST COMPLETE 🏆</h1>
+    <h2 class="gold">RANK：${rank}　${title}</h2>
+    <p class="green">正答率：${rate.toFixed(1)}%（${correct}/${deck.length}問）</p>
+    <p>SCORE：${score}　/　獲得XP：${xp}</p>
+    <p>最大コンボ：${bestCombo}</p>
+    <p class="muted">今回の復習対象：${wrongThis.length}問</p>
+    <div class="actions">
+      <button id="review" ${wrong.length?"":"disabled"}>間違えた問題を復習する（${wrong.length}問）</button>
+      <button class="secondary" id="again">もう一度クエスト</button>
+      <button class="secondary" id="home">タイトルへ戻る</button>
+    </div>`;
+  document.getElementById("review").onclick=()=>start(null,true);
+  document.getElementById("again").onclick=()=>start();
+  document.getElementById("home").onclick=home;
+}
+
+home();
+</script>
+</main>
+</body>
+</html>
